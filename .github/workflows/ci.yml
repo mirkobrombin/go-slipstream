@@ -14,12 +14,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  GO_VERSION: "1.25.12"
-  EUPROVGUARD_VERSION: "v1.1.0"
+  GO_VERSION: "1.25.13"
+  FOUNDATION_VERSION: "v2.4.0"
+  GOVULNCHECK_VERSION: "v1.6.0"
+  EUPROVGUARD_VERSION: "v1.2.1"
 
 jobs:
-  test:
-    name: Test
+  build:
+    name: Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -31,23 +33,72 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            examples/go.sum
 
-      - name: Build
+      - name: Build runtime module
         run: go build ./...
+
+      - name: Build examples
+        working-directory: examples
+        run: go build ./...
+
+  test:
+    name: Test
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            examples/go.sum
+
+      - name: Install Foundation CLI
+        run: go install github.com/mirkobrombin/go-foundation/dev/v2/cmd/foundation@${{ env.FOUNDATION_VERSION }}
 
       - name: Run tests three times
         shell: bash
         run: |
           set -euo pipefail
-          for run in 1 2 3; do
-            go test -count=1 -shuffle=on -timeout=3m ./...
+          for _ in 1 2 3; do
+            go test -count=1 -shuffle=on -timeout=5m ./...
           done
 
       - name: Run tests with race detector
-        run: go test -race -count=1 -timeout=5m ./...
+        run: go test -race -count=1 -timeout=10m ./...
+
+      - name: Test examples
+        working-directory: examples
+        run: go test -count=1 ./...
 
       - name: Run vet
         run: go vet ./...
+
+      - name: Vet examples
+        working-directory: examples
+        run: go vet ./...
+
+      - name: Check Foundation declarations
+        run: foundation check ./...
+
+      - name: Check generated registries
+        run: foundation generate -check ./...
+
+      - name: Scan runtime vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }} ./...
+
+      - name: Scan example vulnerabilities
+        working-directory: examples
+        run: go run golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }} ./...
 
   compliance:
     name: Compliance
@@ -79,7 +130,7 @@ jobs:
             echo "value=0.0.0-${GITHUB_SHA:0:7}" >> "${GITHUB_OUTPUT}"
           fi
 
-      - name: Scan module
+      - name: Scan runtime module
         shell: bash
         run: |
           set -euo pipefail
@@ -88,37 +139,50 @@ jobs:
             -path . \
             -name go-slipstream \
             -version-tag "${{ steps.version.outputs.value }}" \
-            -output compliance/sbom.json \
-            -bundle compliance/report 2>&1 | tee compliance/scan.log
+            -output compliance/sbom-runtime.json \
+            -bundle compliance/report-runtime 2>&1 | tee compliance/scan-runtime.log
 
-      # EUProvGuard exits 0 even when it reports findings, so the gate reads its
-      # output. A scan that cannot be parsed or cannot reach the vulnerability
-      # databases fails because its result cannot be verified.
+      - name: Scan examples module
+        shell: bash
+        run: |
+          set -euo pipefail
+          euprovguard \
+            -path examples \
+            -name go-slipstream-examples \
+            -version-tag "${{ steps.version.outputs.value }}" \
+            -output compliance/sbom-examples.json \
+            -bundle compliance/report-examples 2>&1 | tee compliance/scan-examples.log
+
       - name: Fail on compliance findings
         shell: bash
         run: |
           set -euo pipefail
-          sbom="compliance/sbom.json"
-          log="compliance/scan.log"
+          failed=0
+          for target in runtime examples; do
+            sbom="compliance/sbom-${target}.json"
+            log="compliance/scan-${target}.log"
 
-          recorded=$(jq '(.vulnerabilities // []) | length' "${sbom}")
-          cves=$(sed -n 's/.*CVE findings: \([0-9][0-9]*\).*/\1/p' "${log}" | tail -n 1)
-          sast=$(sed -n 's/.*Native SAST completed: found \([0-9][0-9]*\) issues.*/\1/p' "${log}" | tail -n 1)
+            recorded=$(jq '(.vulnerabilities // []) | length' "${sbom}")
+            cves=$(sed -n 's/.*CVE findings: \([0-9][0-9]*\).*/\1/p' "${log}" | tail -n 1)
+            sast=$(sed -n 's/.*Native SAST completed: found \([0-9][0-9]*\) issues.*/\1/p' "${log}" | tail -n 1)
 
-          echo "module: sbom=${recorded} cve=${cves:-missing} sast=${sast:-missing}"
+            echo "${target}: sbom=${recorded} cve=${cves:-missing} sast=${sast:-missing}"
 
-          if [ -z "${cves}" ] || [ -z "${sast}" ]; then
-            echo "::error::EUProvGuard summary could not be parsed"
-            exit 1
-          fi
-          if grep -q "OSV/EUVD query failed" "${log}"; then
-            echo "::error::vulnerability databases were unreachable"
-            exit 1
-          fi
-          if [ "${recorded}" -gt 0 ] || [ "${cves}" -gt 0 ] || [ "${sast}" -gt 0 ]; then
-            echo "::error::EUProvGuard reported findings"
-            exit 1
-          fi
+            if [ -z "${cves}" ] || [ -z "${sast}" ]; then
+              echo "::error::${target}: EUProvGuard summary could not be parsed"
+              failed=1
+              continue
+            fi
+            if grep -q "OSV/EUVD query failed" "${log}"; then
+              echo "::error::${target}: vulnerability databases were unreachable"
+              failed=1
+            fi
+            if [ "${recorded}" -gt 0 ] || [ "${cves}" -gt 0 ] || [ "${sast}" -gt 0 ]; then
+              echo "::error::${target}: EUProvGuard reported findings"
+              failed=1
+            fi
+          done
+          exit "${failed}"
 
       - name: Upload compliance artifacts
         if: always()
@@ -127,3 +191,52 @@ jobs:
           name: compliance-reports
           path: compliance/
           if-no-files-found: error
+
+  release:
+    name: Release
+    needs: [build, test, compliance]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download compliance artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          path: artifacts
+
+      - name: Create release if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "Release ${GITHUB_REF_NAME} already exists."
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --generate-notes \
+              --verify-tag
+          fi
+
+      - name: Upload compliance artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t assets < <(find artifacts -type f | sort)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "::error::no compliance artifacts to publish"
+            exit 1
+          fi
+          printf '%s\n' "${assets[@]}"
+          gh release upload "${GITHUB_REF_NAME}" "${assets[@]}" --clobber

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/tx"
-	"github.com/mirkobrombin/go-slipstream/pkg/wal"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/tx"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 )
 
 // Bitcask is a wrapper around the modular engine.

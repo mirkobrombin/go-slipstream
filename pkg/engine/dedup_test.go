@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/wal"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 )
 
 func TestStorage_Deduplication(t *testing.T) {

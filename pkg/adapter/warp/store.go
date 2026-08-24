@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/engine"
-	"github.com/mirkobrombin/go-warp/v1/adapter"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/engine"
+	"github.com/mirkobrombin/go-warp/v2/adapter"
 )
 
 // Store is a go-warp adapter for go-slipstream Engine.

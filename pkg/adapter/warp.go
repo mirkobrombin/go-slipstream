@@ -3,7 +3,7 @@ package adapter
 import (
 	"context"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/engine"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/engine"
 )
 
 // WarpAdapter is a wrapper around the engine to provide Warp compatibility.

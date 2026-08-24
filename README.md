@@ -1,111 +1,95 @@
 <div align="center">
   <img src="https://github.com/mirkobrombin/go-slipstream/blob/main/logo.png?raw=true" height="128"/>
-  <h1>go-slipstream</h1>
-  <p>A high-performance, distributed embedded database for Go. It combines the simplicity of Bitcask with advanced industrial features like ACID transactions, secondary indexing, and transparent compression.</p>
+  <h1>go-slipstream v2</h1>
+  <p>Embedded append-only storage with transactions, indexing, replication, and integrity checks.</p>
   <p>
     <img src="https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go" alt="Go 1.25+">
-    <img src="https://img.shields.io/badge/runtime_deps-none-success" alt="Zero runtime dependencies">
+    <img src="https://img.shields.io/badge/Foundation-v2.4.0-success" alt="Foundation v2.4.0">
     <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT">
   </p>
 </div>
 
-Built to be "Warp-Native", it serves as a persistence layer for [go-warp](https://github.com/mirkobrombin/go-warp), with `O_DIRECT` where supported, Raft replication, and Merkle root divergence detection.
+Slipstream stores values in a checksummed write-ahead log and keeps their
+latest positions in a hybrid memory and disk index. It provides atomic
+transactions, conditional writes, secondary indexes, compaction, expiration,
+compression, Merkle roots, and an optional Raft command path.
 
-- **Strong Consistency**: Integrated **Raft** consensus for linearizable operations across the cluster.
-- **ACID Transactions**: Atomic `Begin/Commit/Rollback` operations with write-ahead protection.
-- **Secondary Indexing**: Fast lookups on any field via in-memory inverted indices.
+It is an embedded library, not a remote database server. One process owns each
+WAL directory. Applications provide any network API, leader routing, data
+placement, and reconciliation policy.
 
-## Architecture
+## Install
 
-At its core, Go-Slipstream uses a **Bitcask-style** engine:
-1. **WAL (Write-Ahead Log)**: All writes are sequential, providing high append performance
-2. **KeyDir**: An in-memory hash map pointing to the latest offset of each key in the WAL
-3. **Merkle Tree**: A persistent state hash updated on every write to detect divergence across nodes
-
-## Performance
-
-Slipstream is built for speed. By combining an append-only WAL with a high-speed L1 cache managed by `go-warp`, it achieves performance that often outclasses both embedded and remote databases in local-throughput scenarios.
-
-### Why these comparisons?
-Our benchmark suite compares Slipstream against diverse storage paradigms to provide a comprehensive "reality check":
-- **Badger**: The industry standard for LSM-based embedded storage in Go
-- **BoltDB**: The gold standard for B+Tree-based, read-heavy embedded storage
-- **Redis & MongoDB**: Included to demonstrate that for local high-throughput workloads, an embedded database like Slipstream can eliminate the network overhead and serialization costs of remote servers
-
-### Results (100k requests, C=50)
-
-| System          | Write Ops/s | Read Ops/s   | Avg Lat (ns) | P99 Lat (ns) |
-|:----------------|:------------|:-------------|:-------------|:-------------|
-| **slipstream**  | **247,269** | **1,887,153**| 104,060      | 11,899,301   |
-| badger          | 250,514     | 768,208      | 128,577      | 3,763,804    |
-| bolt            | 30,718      | 585,707      | 846,869      | 3,113,259    |
-| redis           | 119,586     | 129,860      | 400,740      | 40,343,851   |
-| mongodb         | 24,110*     | 49,120*      | 15.4ms*      | 188ms*       |
-
-*\*Benchmarks performed on local hardware. Results may vary based on disk I/O and CPU.*
-
-### Running Benchmarks
-We provide an automated script to run the full suite (including Docker/Podman setup for remote targets):
-```bash
-./examples/bench/run_benchmarks.sh
-```
-Or run individual targets via CLI:
-```bash
-go run ./examples/bench -target slipstream -n 100000 -c 50
+```sh
+go get github.com/mirkobrombin/go-slipstream/v2@latest
 ```
 
-## Documentation
+Version 2 requires Go 1.25, Foundation v2.4.0, and Warp v2.0.0. The module and
+all public packages use the `/v2` import path. See the
+[v2 migration guide](docs/v2-migration.md) before updating an existing
+application.
 
-- **[Architecture Overview](docs/architecture.md)**: WAL, O_DIRECT, and the Bitcask engine.
-- **[Raft Consensus](docs/raft.md)**: Strong consistency and leader election.
-- **[ACID Transactions](docs/acid.md)**: Understanding the transaction model and markers.
-- **[Process Safety](docs/process-safety.md)**: Exclusive directory ownership across processes.
-- **[Secondary Indices](docs/indexes.md)**: Querying by fields other than the primary key.
-- **[Performance & Optimization](docs/optimization.md)**: Bloom Filters, Compression, and Compaction.
-- **[Warp Integration](docs/distributed.md)**: Distributed anti-entropy and syncbus gossip.
+## Quick start
 
-## Installation
-
-```bash
-go get github.com/mirkobrombin/go-slipstream
-```
-
-## Quick Start
-
-### Basic Key-Value
 ```go
 package main
 
 import (
     "context"
-    "github.com/mirkobrombin/go-slipstream/pkg/engine"
-    "github.com/mirkobrombin/go-slipstream/pkg/wal"
+    "fmt"
+
+    "github.com/mirkobrombin/go-slipstream/v2/pkg/engine"
+    "github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 )
 
 func main() {
-    w, _ := wal.NewManager("data")
-    defer w.Close()
-    db := engine.NewBitcask[string](w, 
-        func(s string) ([]byte, error) { return []byte(s), nil },
-        func(b []byte) (string, error) { return string(b), nil },
-    )
-    
-    ctx := context.Background()
+    manager, err := wal.NewManager("data")
+    if err != nil {
+        panic(err)
+    }
+    defer manager.Close()
 
-    db.Put(ctx, "hello", "world", 0)
-    val, _ := db.Get(ctx, "hello")
+    db := engine.NewBitcask[string](
+        manager,
+        func(value string) ([]byte, error) { return []byte(value), nil },
+        func(value []byte) (string, error) { return string(value), nil },
+    )
+
+    ctx := context.Background()
+    if err := db.Put(ctx, "hello", "world", 0); err != nil {
+        panic(err)
+    }
+    value, err := db.Get(ctx, "hello")
+    if err != nil {
+        panic(err)
+    }
+    fmt.Println(value)
 }
 ```
 
-### ACID Transactions
+## Transactions
+
+A transaction buffers its operations, appends them under one transaction ID,
+then writes and syncs a commit marker before publishing the new in-memory
+state.
+
 ```go
-tx, _ := db.Begin()
-tx.Put(ctx, "balance:A", "90", 0)
-tx.Put(ctx, "balance:B", "110", 0)
-tx.Commit(ctx) // Atomic
+transaction, err := db.Begin()
+if err != nil {
+    return err
+}
+if err := transaction.Put(ctx, "balance:A", "90", 0); err != nil {
+    return err
+}
+if err := transaction.Put(ctx, "balance:B", "110", 0); err != nil {
+    return err
+}
+return transaction.Commit(ctx)
 ```
 
-### Conditional Writes
+Conditional writes run against committed state while the engine write lock is
+held:
+
 ```go
 err := db.PutIf(ctx, "account:1", next, 0,
     func(current Account, exists bool) bool {
@@ -114,17 +98,75 @@ err := db.PutIf(ctx, "account:1", next, 0,
 )
 ```
 
-### Secondary Indices
-```go
-// Register an index on the "city" field
-engine.AddIndex("city", func(u User) string { return u.City })
+## Packages
 
-// Fast lookup with fluent API
-users, _ := db.GetByIndex(ctx, "city", "Torino").
-    Limit(10).
-    All()
+| Package | Purpose |
+| --- | --- |
+| `pkg/adapter` | Engine wrappers and the Warp store adapter |
+| `pkg/bloom` | Bloom filter used to reject missing keys before storage reads |
+| `pkg/engine` | Reads, writes, transactions, indexes, recovery, and compaction |
+| `pkg/index` | Primary and secondary indexes with memory and disk tiers |
+| `pkg/merkle` | Deterministic state root calculation |
+| `pkg/raft` | Hashicorp Raft command and storage integration |
+| `pkg/sync` | Warp sync bus root gossip and divergence detection |
+| `pkg/tx` | Transaction state and errors |
+| `pkg/wal` | Checksummed records, segments, process locking, and recovery |
+
+## Storage model
+
+Each write appends a framed WAL record. The active index points to the latest
+record for each key. New records carry CRC32C checks for the header and full
+payload. Recovery accepts the older unframed format, truncates a torn active
+tail, and rejects checksum corruption.
+
+The hybrid index keeps hot entries in memory and spills cold entries to a
+sorted disk log when its memory limit is reached. Compaction rewrites only live
+values and removes obsolete segments after the replacement state is durable.
+
+On Linux, the WAL attempts `O_DIRECT`. It falls back to buffered I/O when the
+filesystem rejects a direct operation.
+
+## Distributed components
+
+The Raft package replicates put and delete commands through Hashicorp Raft.
+Callers still provide leader discovery and the external service boundary.
+
+The sync package publishes Merkle roots through a Warp v2 sync bus. It detects
+divergence but does not transfer records or reconcile nodes. Warp invalidation
+messages do not replicate Slipstream values.
+
+## Benchmarks
+
+The nested examples module compares Slipstream with Badger, bbolt, Redis, and
+MongoDB. Remote targets require their respective servers.
+
+```sh
+cd examples
+./bench/run_benchmarks.sh
 ```
+
+Run one target directly:
+
+```sh
+cd examples
+go run ./bench -target slipstream -n 100000 -c 50
+```
+
+Recorded numbers depend on disk, filesystem, CPU, and remote service latency.
+Use the included benchmark on the deployment hardware before making a storage
+choice.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Transactions and conditional writes](docs/acid.md)
+- [Process safety](docs/process-safety.md)
+- [Secondary indexes](docs/indexes.md)
+- [Compaction and storage options](docs/optimization.md)
+- [Distributed state](docs/distributed.md)
+- [Raft](docs/raft.md)
+- [v2 migration](docs/v2-migration.md)
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+MIT

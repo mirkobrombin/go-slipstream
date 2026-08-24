@@ -12,15 +12,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/engine"
-	"github.com/mirkobrombin/go-slipstream/pkg/wal"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/engine"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 
 	badger "github.com/dgraph-io/badger/v4"
 	redis "github.com/redis/go-redis/v9"
 	bolt "go.etcd.io/bbolt"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 var (
@@ -157,7 +157,7 @@ func runBenchmark(name string, payload []byte) {
 		cleanup = func() { r.Close() }
 
 	case "mongodb":
-		client, err := mongo.Connect(ctx, options.Client().ApplyURI(*mongoAddr))
+		client, err := mongo.Connect(options.Client().ApplyURI(*mongoAddr))
 		if err != nil {
 			log.Printf("MongoDB connection failed: %v (skipping)", err)
 			fmt.Printf("| %-15s | %-12s | %-12s | %-12s | %-12s |\n", name, "SKIP", "SKIP", "-", "-")
@@ -172,7 +172,7 @@ func runBenchmark(name string, payload []byte) {
 		_, _ = coll.DeleteMany(ctx, bson.M{})
 
 		setFn = func(ctx context.Context, k string, v []byte) error {
-			_, err := coll.UpdateOne(ctx, bson.M{"_id": k}, bson.M{"$set": bson.M{"v": v}}, options.Update().SetUpsert(true))
+			_, err := coll.UpdateOne(ctx, bson.M{"_id": k}, bson.M{"$set": bson.M{"v": v}}, options.UpdateOne().SetUpsert(true))
 			return err
 		}
 		getFn = func(ctx context.Context, k string) ([]byte, error) {

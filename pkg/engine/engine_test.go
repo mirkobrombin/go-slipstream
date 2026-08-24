@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/wal"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 )
 
-func TestV1_FullFlow(t *testing.T) {
+func TestV2_FullFlow(t *testing.T) {
 	dir := t.TempDir()
 
 	w, err := wal.NewManager(dir)

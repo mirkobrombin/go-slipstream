@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/raft"
-	"github.com/mirkobrombin/go-slipstream/pkg/engine"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/engine"
 )
 
 type OpType string

@@ -4,7 +4,7 @@ import (
 	"sync"
 
 	"github.com/mirkobrombin/go-foundation/v2/core/safemap"
-	"github.com/mirkobrombin/go-slipstream/pkg/index/btree"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/index/btree"
 )
 
 // Indexer defines the interface for primary and secondary indexing.

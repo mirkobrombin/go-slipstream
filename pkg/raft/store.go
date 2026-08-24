@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/hashicorp/raft"
-	"github.com/mirkobrombin/go-slipstream/pkg/engine"
-	"github.com/mirkobrombin/go-slipstream/pkg/wal"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/engine"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 )
 
 // SlipstreamStore implements raft.LogStore and raft.StableStore

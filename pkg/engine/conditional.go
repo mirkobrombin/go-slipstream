@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/tx"
-	"github.com/mirkobrombin/go-slipstream/pkg/wal"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/tx"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 )
 
 func (e *Engine[T]) PutIfAbsent(ctx context.Context, key string, value T, ttl time.Duration) error {

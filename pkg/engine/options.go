@@ -2,8 +2,8 @@ package engine
 
 import (
 	"github.com/mirkobrombin/go-foundation/v2/core/options"
-	"github.com/mirkobrombin/go-slipstream/pkg/bloom"
-	"github.com/mirkobrombin/go-warp/v1/cache"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/bloom"
+	"github.com/mirkobrombin/go-warp/v2/cache"
 )
 
 // Option defines a functional configuration for the Engine.

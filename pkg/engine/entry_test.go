@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/wal"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 )
 
 func TestSlipstream_Wrapper(t *testing.T) {

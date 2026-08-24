@@ -7,7 +7,7 @@ Go-Slipstream has two separate distributed building blocks: Merkle root gossip f
 Every engine maintains a local Merkle tree. `SyncManager` periodically publishes the local root through a go-warp sync bus and compares received roots with its own.
 
 ```go
-import slipstreamsync "github.com/mirkobrombin/go-slipstream/pkg/sync"
+import slipstreamsync "github.com/mirkobrombin/go-slipstream/v2/pkg/sync"
 
 manager := slipstreamsync.NewManager(engine, bus, 10*time.Second)
 manager.Start(ctx)

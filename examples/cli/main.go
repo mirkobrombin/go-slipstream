@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/mirkobrombin/go-cli-builder/v2/pkg/cli"
-	"github.com/mirkobrombin/go-slipstream/pkg/engine"
-	"github.com/mirkobrombin/go-slipstream/pkg/wal"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/engine"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/wal"
 )
 
 const DataDir = "./slipstream-data"

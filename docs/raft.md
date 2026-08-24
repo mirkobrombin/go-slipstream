@@ -13,7 +13,7 @@ When Raft is enabled, writes follow a strict path:
 ## Configuration
 
 ```go
-import "github.com/mirkobrombin/go-slipstream/pkg/raft"
+import "github.com/mirkobrombin/go-slipstream/v2/pkg/raft"
 
 cfg := &raft.Config{
     NodeID:    "node-1",

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mirkobrombin/go-slipstream/pkg/tx"
+	"github.com/mirkobrombin/go-slipstream/v2/pkg/tx"
 )
 
 // Slipstream is a thread-safe wrapper that manages persistence.
